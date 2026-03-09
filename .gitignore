@@ -1,0 +1,6 @@
+node_modules/
+.env
+_ooda/
+*.db
+*.db-journal
+.DS_Store

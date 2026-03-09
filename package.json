@@ -1,0 +1,35 @@
+{
+  "name": "ooda-engine",
+  "version": "1.0.0",
+  "description": "Self-improving AI engine — autonomous code improvement via multi-agent critique, voting, and verified source edits",
+  "main": "ooda.js",
+  "bin": {
+    "ooda": "./ooda.js"
+  },
+  "scripts": {
+    "start": "node ooda.js",
+    "dry-run": "node ooda.js --dry-run",
+    "status": "node ooda.js --status",
+    "reset": "node ooda.js --reset"
+  },
+  "keywords": [
+    "ai",
+    "self-improving",
+    "ooda-loop",
+    "multi-agent",
+    "autonomous",
+    "code-generation",
+    "quality-improvement",
+    "gemini",
+    "openai",
+    "llm"
+  ],
+  "author": "Ben Basche",
+  "license": "MIT",
+  "dependencies": {
+    "@google/genai": "^1.43.0",
+    "better-sqlite3": "^12.6.2",
+    "dotenv": "^17.3.1",
+    "openai": "^6.25.0"
+  }
+}
