@@ -1,6 +1,10 @@
 node_modules/
 .env
 _ooda/
+.executive/
 *.db
 *.db-journal
 .DS_Store
+autoresearch/
+results.tsv
+run.log
