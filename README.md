@@ -1,204 +1,210 @@
-# ooda-engine
+# ooda-engine v2 — Executive Harness for Autoresearch
 
-Self-improving AI engine that makes your codebase better, autonomously.
+Higher-order orchestration layer built on [Karpathy's autoresearch](https://github.com/karpathy/autoresearch). Translates business goals into parallel autoresearch instances, monitors their progress, cross-pollinates insights, and makes portfolio-level decisions.
 
-Point it at any code that produces **scorable output** — websites, emails, API responses, LLM prompts, data pipelines — and it will iteratively improve the source code through multi-agent critique, voting, and verified edits.
+Where autoresearch optimizes **one file** against **one metric** with **one agent**, the executive orchestrates **many instances** against **many goals** with **strategic oversight**.
+
+```
+┌─────────────────────────────────────────────────────┐
+│              OODA EXECUTIVE (this repo)              │
+│  Goals → Decompose → Spawn → Monitor → Decide → Act │
+├─────────────┬───────────────┬───────────────────────┤
+│ Instance A  │ Instance B    │ Instance C            │
+│ autoresearch│ autoresearch  │ autoresearch           │
+│ train.py    │ train.py      │ config.ts              │
+│ ↕ val_bpb   │ ↕ peak_vram   │ ↕ p95_latency          │
+│ branch: A   │ branch: B     │ branch: C              │
+└─────────────┴───────────────┴───────────────────────┘
+```
 
 ## How it works
 
-Each iteration runs the full OODA loop:
+### The autoresearch protocol
+
+Each instance follows Karpathy's autoresearch protocol:
+1. Read `program.md` (research instructions)
+2. Edit the target file (`train.py` or any file)
+3. `git commit`
+4. Run experiment, measure metric
+5. If improved → keep. If not → `git reset --hard HEAD~1`
+6. Repeat forever
+
+### What the executive adds
+
+The executive is the **control plane** that autoresearch doesn't have:
+
+1. **Mission decomposition** — LLM translates business goals into parallel research tracks, each becoming an autoresearch instance
+2. **Program.md generation** — The executive writes each instance's `program.md`, injecting cross-instance insights, learned patterns, and strategic focus
+3. **Portfolio monitoring** — Polls `results.tsv` from every instance, tracks progress toward business KPIs
+4. **Strategic rebalancing** — Kills underperformers, redirects stalled tracks, spawns new approaches. Uses the OODA cycle (Observe → Orient → Decide → Act) at the portfolio level
+5. **Cross-pollination** — Insights from one instance get injected into other instances' `program.md` files
+6. **Escalation** — When all instances plateau, re-decomposes goals from scratch with entirely fresh approaches
+7. **Skill memory** — Patterns learned across all instances persist in SQLite, improving future runs
+
+### The OODA executive cycle
 
 ```
-BUILD → OBSERVE → ORIENT → DECIDE → ACT → VERIFY
+OBSERVE  → Read results.tsv from all instances, compute goal progress
+ORIENT   → LLM analyzes portfolio: who's performing, who's stalled, what opportunities
+DECIDE   → LLM recommends actions: spawn, kill, redirect, combine, escalate, hold
+ACT      → Execute decisions via instance manager
 ```
 
-1. **Build** — Run your build command to produce artifacts
-2. **Observe** — Score every artifact (your scoring function + frequency analysis)
-3. **Orient** — 3 AI critic agents independently analyze systemic patterns
-4. **Decide** — Strategist agent synthesizes all critiques, picks top 3 source code edits
-5. **Act** — Builder applies edits with safety checks (line-based, max 30 lines, backup)
-6. **Verify** — Rebuild everything, re-score. If score drops → automatic rollback
-
-The loop stops when it hits a **plateau** (no improvement for N iterations) or reaches the max iteration count.
-
-### What makes it different
-
-- **It edits your actual source code**, not just configs or parameters
-- **Multi-agent critique** — 3 independent critics prevent tunnel vision
-- **Automatic rollback** — regressions are caught and reverted immediately
-- **Skill memory** — learned patterns persist across runs via SQLite
-- **Plateau detection** — stops when it can't improve further (no wasted API calls)
-- **Deterministic + AI scoring** — fast deterministic checks catch concrete signals, AI catches subjective quality
+The executive runs on a slower cadence (every 15min by default) while individual instances experiment every ~5 minutes.
 
 ## Quick start
 
 ```bash
 npm install ooda-engine
-# or clone this repo
 ```
 
-1. Create `ooda.config.js` in your project root:
+1. Create `executive.config.js`:
 
 ```javascript
 module.exports = {
-  name: 'My Project',
+  name: 'My Optimization Portfolio',
 
-  // Files the AI can read and modify
-  engineFiles: {
-    'src/templates.js': { path: 'src/templates.js', role: 'Page renderer' },
-    'src/prompts.js':   { path: 'src/prompts.js',   role: 'LLM prompts' },
-  },
-
-  // Artifacts to build and score each iteration
-  testArtifacts: [
-    { id: 'test-1', input: 'hello world' },
-    { id: 'test-2', input: 'complex query' },
+  goals: [
+    {
+      id: 'model-quality',
+      description: 'Improve model quality',
+      metric: 'val_bpb',
+      current: 0.998,
+      target: 0.950,
+      weight: 0.5,
+      direction: 'lower',
+    },
+    {
+      id: 'memory',
+      description: 'Reduce GPU memory',
+      metric: 'peak_vram_gb',
+      current: 12.0,
+      target: 8.0,
+      weight: 0.3,
+      direction: 'lower',
+    },
   ],
 
-  // Build function — produce output from your code
-  buildCommand(artifact) {
-    const { render } = require('./src/templates');
-    return render(artifact.input);
-  },
+  // Optional: pre-define tracks. Omit to let the LLM decompose goals.
+  tracks: [
+    {
+      id: 'arch-search',
+      name: 'Architecture Search',
+      description: 'Find optimal depth/width tradeoff',
+      approach: 'Vary num_layers and d_model systematically',
+      metric: 'val_bpb',
+      metricDirection: 'lower',
+      relatedGoals: ['model-quality'],
+      priority: 'critical',
+    },
+  ],
 
-  // Score function — rate the output 1-10
-  scoreArtifact(output, artifact) {
-    let score = 5;
-    if (output.length > 1000) score += 2;
-    if (output.includes('error')) score -= 3;
-    return { score: Math.max(1, Math.min(10, score)), signals: [], issues: [] };
-  },
+  agentCommand: 'claude-code',  // or 'codex', or null for manual
+  maxConcurrentInstances: 4,
 };
 ```
 
-2. Set your AI provider:
+2. Run:
 
 ```bash
-cp .env.example .env
-# Edit .env — add GEMINI_API_KEY or OPENAI_API_KEY
+# Plan without spawning (see what tracks get generated)
+node executive.js --dry-run
+
+# Full run — spawns autoresearch instances and manages them
+node executive.js
+
+# Specify coding agent
+node executive.js --agent=claude-code
+
+# Custom review interval
+node executive.js --interval=10
+
+# Check portfolio status
+node executive.js --status
 ```
-
-3. Run:
-
-```bash
-node ooda.js              # Full run (100 iterations)
-node ooda.js --max=10     # Quick test
-node ooda.js --dry-run    # See what it would change without modifying files
-node ooda.js --status     # View progress from a previous run
-node ooda.js --reset      # Start fresh (archives old state)
-```
-
-## Use cases
-
-| Domain | Build function | Score function |
-|--------|---------------|----------------|
-| **Website templates** | Render HTML from templates | Score content completeness, SEO, accessibility |
-| **LLM prompts** | Run prompt, collect output | Score accuracy, relevance, format compliance |
-| **Email generators** | Generate email HTML | Score deliverability signals, CTA quality |
-| **API formatters** | Format sample responses | Score schema compliance, completeness |
-| **Code generators** | Generate code from specs | Score compilation, test pass rate |
-| **Data pipelines** | Process sample datasets | Score output accuracy, coverage |
-| **Doc generators** | Generate docs from code | Score coverage, readability, correctness |
 
 ## Architecture
 
 ```
-ooda.js                  Main loop orchestrator
+executive.js               CLI entry point for v2 executive harness
+ooda.js                    v1 OODA loop (still works standalone)
 lib/
-  ai.js                  Unified AI client (Gemini / OpenAI)
-  db.js                  SQLite skill storage
-  skill-memory.js        Learning agent — records patterns, injects into prompts
-  reviewer.js            Multi-agent QA panel (usable standalone)
+  autoresearch.js          Adapter for Karpathy's autoresearch
+                           - Workspace setup (clone, branch, prepare)
+                           - program.md generation (the control surface)
+                           - results.tsv parsing
+                           - Plateau detection
+                           - Hub API client (for agenthub mode)
+  executive-loop.js        Meta-OODA loop over autoresearch instances
+  instance-manager.js      Spawn/monitor/steer/kill instances
+  hub.js                   Central coordination (file-based + hub API)
+  mission.js               Goal decomposition via LLM
+  ai.js                    Unified AI client (Gemini / OpenAI)
+  db.js                    SQLite skill storage
+  skill-memory.js          Cross-instance learning persistence
+  reviewer.js              Multi-agent QA panel (usable standalone)
 examples/
-  ooda.config.js         Example configuration
-  reviewer-example.js    Standalone reviewer usage
+  executive.config.js                Example: ML optimization portfolio
+  executive.generalized.config.js    Example: Full-stack product optimization
+  ooda.config.js                     Example: v1 single-loop config
 ```
 
-### The 6 agents
+## Control surfaces
 
-| # | Agent | Role |
-|---|-------|------|
-| 1 | **Observer** | Scores every artifact using your scoring function |
-| 2 | **Critic A** | Domain-specific code analysis (customizable) |
-| 3 | **Critic B** | Prompt/generation quality analysis (customizable) |
-| 4 | **Critic C** | Cross-artifact pattern analysis (customizable) |
-| 5 | **Strategist** | Synthesizes all critiques, picks top 3 code edits |
-| 6 | **Builder** | Applies edits with safety checks + rollback |
+The executive steers autoresearch through these mechanisms:
 
-### Safety guarantees
+| Surface | How | When |
+|---------|-----|------|
+| **program.md** | Generate/rewrite research instructions | On spawn, on redirect |
+| **Git branches** | Each instance gets its own `autoresearch/<tag>` branch | On spawn |
+| **#discussion channel** | Post strategic direction for agents to read | On redirect, on cross-pollination |
+| **Kill signal** | SIGTERM the agent process | When an instance underperforms |
+| **Hub API** | Push/pull commits, coordinate multi-machine runs | In agenthub mode |
 
-- **Max 30 lines per edit** — prevents large, risky rewrites
-- **Automatic rollback** on build failure or score regression > threshold
-- **File backups** before every edit
-- **Module compilation check** after edits (verifies `require()` works)
-- **Plateau detection** — stops after N flat iterations (default: 6)
-- **Dry run mode** — analyze without modifying anything
+## Use cases unlocked by the executive layer
 
-### Skill memory
+### 1. Multi-objective ML research
+Run autoresearch on the same model targeting different objectives simultaneously. One instance minimizes val_bpb, another minimizes VRAM, another maximizes throughput. The executive manages the tradeoffs and finds the Pareto frontier.
 
-The engine learns from its iterations. High-confidence patterns are stored in SQLite and injected into future LLM prompts as "LEARNED PREFERENCES":
+### 2. Full-stack product optimization
+Not just ML — the autoresearch protocol works for any "modify file → run → measure" loop. One instance optimizes API latency (modify server config, run load test), another optimizes Lighthouse score (modify layout, run lighthouse), another optimizes conversion (modify copy, run A/B proxy). The executive coordinates all three toward a unified product quality score.
 
-```javascript
-const { applySkills, recordObservation } = require('./lib/skill-memory');
+### 3. Adversarial research
+Red-team / blue-team autoresearch. One instance tries to find adversarial inputs that break the model. Another instance hardens the model against those inputs. The executive feeds red-team findings into the blue-team's program.md and vice versa. Converges toward a robust system.
 
-// Record what works
-recordObservation({
-  domain: 'templates',
-  pattern: 'Short headlines (under 50 chars) score 20% higher',
-  recommendation: { action: 'prefer short headlines' },
-});
+### 4. Scientific hypothesis portfolio
+Exploring a research question from multiple angles. Each instance pursues a different hypothesis (different algorithms, different problem framings, different data subsets). The executive tracks which hypotheses show promise, kills dead ends, and doubles down on the most productive threads. Like managing a research lab budget.
 
-// Inject learned patterns into any prompt
-const augmentedPrompt = applySkills(myPrompt, { domain: 'templates' });
+### 5. Continuous production optimization
+Run the executive perpetually against production metrics. Instances experiment in staging, the executive promotes proven improvements to production. When the landscape shifts (new traffic patterns, new data), the executive detects metric regression and spins up fresh tracks automatically.
+
+### 6. Multi-codebase coordination
+One instance optimizes the model, another the serving infrastructure, another the client SDK. The executive ensures compatibility: if the model instance changes output format, the serving instance's program.md gets updated with the new contract. Prevents the classic "works in isolation, breaks in integration" problem.
+
+### 7. Market-responsive R&D
+The executive monitors external signals (analytics APIs, competitor tracking, user feedback) alongside instance metrics. If the market shifts, the executive re-decomposes goals: kill the tracks that no longer matter, spawn new ones aligned with the new reality.
+
+### 8. Cost-optimized research
+Different instances on different hardware tiers. The executive runs speculative/exploratory tracks on cheap GPUs and promotes promising directions to expensive hardware for verification. Portfolio management applied to compute spend.
+
+### 9. Multi-agent knowledge synthesis
+Each instance explores a different sub-domain of a problem. The executive reads their git histories and results, synthesizes cross-domain insights via LLM, and creates "combined" instances that merge the best ideas from multiple tracks. Emergent research directions that no single agent would discover.
+
+### 10. Automated ablation studies
+The executive systematically decomposes a complex system into components, spawns one autoresearch instance per component to find its optimal configuration, then creates a final "integration" instance that combines all the per-component optima. Structured ablation at scale.
+
+## v1 mode (single OODA loop)
+
+The original OODA engine still works exactly as before:
+
+```bash
+node ooda.js                     # Run with ooda.config.js
+node ooda.js --config=my.js      # Custom config
+node ooda.js --dry-run            # Analyze without modifying
+node ooda.js --status             # View progress
 ```
 
-### Standalone reviewer
-
-The multi-agent review panel can be used independently:
-
-```javascript
-const { createReviewPanel } = require('./lib/reviewer');
-
-const review = createReviewPanel([
-  {
-    name: 'Quality Checker',
-    buildPrompt: (artifact) => 'You are a QA reviewer. Score 1-10. Return JSON: { "score": N, "issues": [] }',
-  },
-]);
-
-const result = await review(myArtifact);
-// { pass: true, scores: { 'Quality Checker': 8 }, feedback: [] }
-```
-
-## Configuration reference
-
-```javascript
-module.exports = {
-  // Required
-  name: 'string',                    // Project name (shown in logs/reports)
-  engineFiles: { ... },              // Files agents can read and modify
-  testArtifacts: [ ... ],            // Array of artifacts to build/score
-  buildCommand: (artifact) => output, // Build function
-  scoreArtifact: (output, artifact) => score, // Scoring function
-
-  // Optional
-  domainContext: 'string',           // Describes your domain for the strategist
-  engineDir: 'path',                 // Root dir for engine files (default: cwd)
-  stateDir: 'path',                  // Where state is saved (default: _ooda/)
-  maxIterations: 100,                // Or set OODA_MAX_ITERATIONS env var
-  plateauLimit: 6,                   // Stop after N flat iterations
-  rateLimitMs: 3500,                 // Delay between LLM calls
-  regressionThreshold: -0.3,         // Rollback threshold
-  verifyModules: true,               // require() check after edits
-
-  // Customize critic agents
-  critics: {
-    A: { name, files, systemPrompt, buildPrompt },
-    B: { name, files, systemPrompt, buildPrompt },
-    C: { name, systemPrompt, buildPrompt },
-  },
-};
-```
+See `examples/ooda.config.js` for the v1 configuration format.
 
 ## Environment variables
 
@@ -207,8 +213,11 @@ module.exports = {
 | `AI_PROVIDER` | `gemini` | `gemini` or `openai` |
 | `GEMINI_API_KEY` | — | Required if using Gemini |
 | `OPENAI_API_KEY` | — | Required if using OpenAI |
-| `OODA_MAX_ITERATIONS` | `100` | Max iterations per run |
-| `OODA_DB_PATH` | `./skills.db` | SQLite database path for skill memory |
+| `OODA_MAX_ITERATIONS` | `100` | Max iterations (v1 mode) |
+| `OODA_DB_PATH` | `./skills.db` | SQLite database for skill memory |
+| `AGENT_COMMAND` | — | Coding agent CLI (e.g. `claude-code`) |
+| `AUTORESEARCH_HUB_URL` | — | Hub URL for agenthub mode |
+| `AUTORESEARCH_API_KEY` | — | Hub API key |
 
 ## License
 

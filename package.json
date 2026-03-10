@@ -1,25 +1,31 @@
 {
   "name": "ooda-engine",
-  "version": "1.0.0",
-  "description": "Self-improving AI engine — autonomous code improvement via multi-agent critique, voting, and verified source edits",
+  "version": "2.0.0",
+  "description": "Executive AI harness built on autoresearch — orchestrates parallel optimization loops toward business goals",
   "main": "ooda.js",
   "bin": {
-    "ooda": "./ooda.js"
+    "ooda": "./ooda.js",
+    "ooda-executive": "./executive.js"
   },
   "scripts": {
     "start": "node ooda.js",
+    "executive": "node executive.js",
+    "executive:dry-run": "node executive.js --dry-run",
+    "executive:status": "node executive.js --status",
     "dry-run": "node ooda.js --dry-run",
     "status": "node ooda.js --status",
     "reset": "node ooda.js --reset"
   },
   "keywords": [
     "ai",
-    "self-improving",
+    "autoresearch",
     "ooda-loop",
     "multi-agent",
     "autonomous",
-    "code-generation",
-    "quality-improvement",
+    "orchestration",
+    "research-automation",
+    "portfolio-optimization",
+    "executive-function",
     "gemini",
     "openai",
     "llm"
